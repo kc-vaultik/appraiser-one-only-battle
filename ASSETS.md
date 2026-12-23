@@ -14,9 +14,11 @@ The static demo is this folder. Paths are relative to `index.html`.
 | `assets/bag-fake.png` | Fake bag. |
 | `assets/card.png` | Authentic metal card. |
 | `assets/card-fake.png` | Fake card. |
-| `assets/bomb.png` | Charge. Never slice. |
-| `assets/loupe.png` | Magnifying-glass power-up. |
+| `assets/bomb.png` | Charge. Never cut. Filename kept; the game calls it a charge. |
+| `assets/loupe.png` | Loupe power-up. Reveals the mark. |
 | `assets/slow.png` | Hourglass power-up. Slows the desk. |
+
+Every PNG has a transparent background, is trimmed to the piece with a 4px margin, and carries no text. Pieces are at most 384px on the long side, portraits 512px. They are not square: the game fits each one inside its ring by its longer side, so a replacement can be any shape. Rings, marks, and labels are drawn by `game.js`, never baked into the art.
 
 Demo desk code: `appvlt123`.
 
