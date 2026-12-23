@@ -1,1 +1,28 @@
-PLACEHOLDER_HTML_CONTENT
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#12100c" />
+    <title>The Appraiser: One & Only</title>
+    <meta
+      name="description"
+      content="Vaultik authenticator battle. Play as One or Only and swipe the real pieces."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,520;0,9..144,640;1,9..144,520&family=Outfit:wght@380;500;600&display=swap"
+    />
+  </head>
+  <body>
+    <main id="appraiser-root"></main>
+    <script src="./game.js" data-appraiser-battle="1" data-assets="./assets/"></script>
+    <script>
+      AppraiserBattle.mount(document.getElementById("appraiser-root"), {
+        assetBase: "./assets/",
+      });
+    </script>
+  </body>
+</html>

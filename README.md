@@ -1,21 +1,34 @@
-# The Appraiser: One & Only — Battle Demo
+# The Appraiser: One & Only
 
-Mobile-friendly 1v1 Fruit Ninja-style authenticator battle for Vaultik.
+Vaultik authenticator battle. Pick **One** or **Only**, then swipe the real watches, bags, and cards. Leave fakes. Never cut a charge.
 
-## How to play
-1. Open `index.html` (or host it).
-2. Enter demo code: `appvlt123`
-3. Choose **One** or **Only**.
-4. Swipe authentic luxury items (watches, bags, cards). Avoid fakes and bombs.
-5. You play as your chosen magpie; the other is AI.
+Desk code: `appvlt123`.
 
-## Assets
-Place the `imagine_images/` folder next to `index.html` for character and item art.
+## Play
 
-## Mobile
-Fully responsive. Best in landscape. Touch optimized.
+Open [index.html](index.html) in a browser, or use GitHub Pages once it is on:
 
-## Team takeover
-This is a single-file HTML5 Canvas demo. Easy to extend with real multiplayer, more item types, or backend authentication checks.
+https://kc-vaultik.github.io/appraiser-one-only-battle/
 
-Demo code remains `appvlt123` for testing.
+Landscape is best. Touch or mouse. Sound starts on the first tap.
+
+## Modes
+
+- **Versus the desk** — you against the other magpie. It waits to read a piece, then commits. It tightens when you pull ahead.
+- **Two at the desk** — same phone. Left thumb is One (WASD + F). Right thumb is Only (arrows + space).
+
+## Takeover
+
+Everything playable is in this folder. No build step.
+
+| File | Role |
+| --- | --- |
+| `index.html` | Entry. Loads `game.js`. |
+| `game.js` | Loop, scoring, AI, power-ups, both modes. |
+| `assets/` | Portraits and pieces. Paths are listed in `ASSETS.md`. |
+
+Scoring, spawn weights, and AI reaction sit near the top of `game.js`. Best score is `localStorage` key `vaultik.appraiser.v1`.
+
+Brass ring = authentic. Ember dash = fake. Charge = bomb. Loupe reveals the mark. Hourglass slows the desk.
+
+Curtain line, do not change unless the film does: "Together, they became the Appraiser."
