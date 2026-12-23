@@ -62,6 +62,8 @@ A host page can listen for `appraiser:round:start`, `appraiser:round:end`, `appr
 | `manifest.webmanifest` | Lets a phone add the desk to its home screen, full screen, landscape. |
 | `server/` | Optional claim service for desk credits. Not needed to play. Not deployed. |
 
+`index.html` loads `config.js?v=N` and `game.js?v=N`. Raise N whenever either file changes, or phones keep the old one for a while.
+
 Every number that shapes a round (length, run window, deal weights, spacing, the other magpie's read time and error rates) is in `TUNE` at the top of `game.js`.
 
 Best score, mute, shake, the chosen bird, and held credits live in `localStorage` under `vaultik.appraiser.v1`. Reduced motion in the OS turns off shake and hit-stop.
