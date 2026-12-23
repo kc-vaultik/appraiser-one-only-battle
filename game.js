@@ -38,7 +38,21 @@
       whiff: [0.14, 0.03],
       rest: [0.2, 0.02],
     },
+    // Desk credits. Versus only. Small and capped on purpose: a forged round
+    // can never be worth more than an honest good one. The server re-checks all of it.
+    credits: { perAuthentic: 1, perFake: -1, perCharge: -3, win: 5, roundCap: 50, dayCap: 150 },
   };
+
+  /* What the host page may set, in config.js or in mount(node, { ... }):
+       credits.enabled     show and keep desk credits (default true)
+       credits.endpoint    base URL of the claim service (see server/). Empty: credits stay on the device.
+       credits.claimUrl    a page to open with the held total, if there is no endpoint
+       credits.partner     "vaultik" | "collect" | any label, sent with every claim
+       credits.redeemLine  one line of copy under the total. Empty by default: promise nothing you cannot honour.
+       account             opaque, short-lived token from the host app. With it, rounds are credited without an email.
+       embedOrigin         origin allowed to receive round results by postMessage when framed
+       onEvent(name, data) every round start, round end and claim */
+  const CONFIG = { credits: { enabled: true, endpoint: "", claimUrl: "", partner: "vaultik", redeemLine: "" }, account: "", embedOrigin: "", onEvent: null };
 
   const ROUND = TUNE.round;
   const BRASS = "#c6a15a";
@@ -72,6 +86,9 @@
       best: 0,
       bestCombo: 0,
       taught: false,
+      wallet: { held: 0, banked: 0, day: "", today: 0, streak: 0, device: "", email: "" },
+      from: "",
+      round: null,
       w: 0,
       h: 0,
       dpr: 1,
@@ -123,6 +140,11 @@
       if (typeof s.best === "number") G.best = s.best;
       if (typeof s.bestCombo === "number") G.bestCombo = s.bestCombo;
       if (typeof s.taught === "boolean") G.taught = s.taught;
+      if (s.wallet && typeof s.wallet === "object") {
+        const w = s.wallet;
+        for (const k of ["held", "banked", "today", "streak"]) if (Number.isFinite(w[k]) && w[k] >= 0) G.wallet[k] = Math.floor(w[k]);
+        for (const k of ["day", "device", "email"]) if (typeof w[k] === "string") G.wallet[k] = w[k].slice(0, 120);
+      }
     } catch {
       /* ignore broken saves */
     }
@@ -141,6 +163,7 @@
           best: G.best,
           bestCombo: G.bestCombo,
           taught: G.taught,
+          wallet: G.wallet,
         }),
       );
     } catch {
@@ -449,6 +472,26 @@
     .end-cast { display: flex; gap: 14px; align-items: center; }
     .end-cast img { width: clamp(52px, 18vh, 84px); height: clamp(52px, 18vh, 84px); object-fit: contain; flex: none; }
     .end-cast h1 { font-size: clamp(26px, min(8vw, 11vh), 52px); }
+    .purse { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px solid rgba(198,161,90,0.25); padding-top: 10px; }
+    .purse[hidden], .keep[hidden], .keep-link[hidden] { display: none; }
+    .purse .hint { color: #cbbfa6; }
+    .purse .hint b { color: ${BRASS_HI}; font-weight: 600; }
+    .purse .fine { flex-basis: 100%; font-size: 11px; color: #8f856f; }
+    .purse .fine:empty { display: none; }
+    .keep { display: flex; gap: 8px; align-items: center; }
+    .desk .keep input {
+      min-height: 40px; width: min(52vw, 220px); font-size: 16px; background: transparent; border: 0;
+      border-bottom: 1px solid ${BRASS}; border-radius: 0; padding: 4px 2px; user-select: text; -webkit-user-select: text;
+    }
+    .desk .keep button, .keep-link {
+      min-height: 40px; padding: 0 14px; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+      border: 1px solid ${BRASS}; border-radius: 2px; color: ${BRASS_HI}; text-decoration: none; display: inline-flex; align-items: center;
+    }
+    .desk .keep button:disabled { opacity: 0.5; }
+    @media (max-height: 430px) {
+      .sheet[data-screen="end"] .inner { gap: 9px; }
+      .sheet[data-screen="end"] .stats b { font-size: 22px; }
+    }
     @media (prefers-reduced-motion: reduce) {
       .desk button:active { transform: none; }
       .side { transition: none; }
@@ -481,7 +524,24 @@
     else if (document.currentScript && document.currentScript.dataset.assets) {
       assetBase = document.currentScript.dataset.assets;
     }
+    const given = Object.assign({}, window.APPRAISER_CONFIG || {}, opts || {});
+    Object.assign(CONFIG.credits, (window.APPRAISER_CONFIG || {}).credits || {}, (opts || {}).credits || {});
+    CONFIG.account = typeof given.account === "string" ? given.account : "";
+    CONFIG.embedOrigin = typeof given.embedOrigin === "string" ? given.embedOrigin : "";
+    CONFIG.onEvent = typeof given.onEvent === "function" ? given.onEvent : null;
     loadSave();
+    let deskParam = "";
+    try {
+      const q = new URLSearchParams(location.search);
+      deskParam = (q.get("desk") || "").trim().toLowerCase();
+      G.from = (q.get("from") || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 24);
+    } catch {
+      /* no query string to read */
+    }
+    if (!G.wallet.device) {
+      G.wallet.device = "d" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      writeSave();
+    }
     loadImages();
     injectCss();
     ac = new AbortController();
@@ -577,9 +637,19 @@
         <p class="film">Together, they became the Appraiser.</p>
         <ul class="stats" id="end-stats"></ul>
         <p class="hint" id="end-record"></p>
+        <div class="purse" id="purse" hidden>
+          <p class="hint" id="purse-line"></p>
+          <form class="keep" id="keep-form" hidden>
+            <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Email" aria-label="Email" required />
+            <button type="submit">Keep my credits</button>
+          </form>
+          <a class="keep-link" id="keep-link" target="_blank" rel="noopener" hidden>Claim credits</a>
+          <p class="hint fine" id="purse-fine"></p>
+        </div>
         <div class="row">
           <button class="primary" type="button" id="btn-again">Run it back</button>
           <button type="button" id="btn-hands">Change hands</button>
+          <button type="button" id="btn-share">Send the desk</button>
         </div>
       </div></section>
     `,
@@ -607,6 +677,12 @@
       endPortrait: $("#end-portrait"),
       endStats: $("#end-stats"),
       endRecord: $("#end-record"),
+      purse: $("#purse"),
+      purseLine: $("#purse-line"),
+      purseFine: $("#purse-fine"),
+      keepForm: $("#keep-form"),
+      keepLink: $("#keep-link"),
+      share: $("#btn-share"),
     };
     G.ui = ui;
 
@@ -678,6 +754,18 @@
       startRound(ui);
     });
     on($("#btn-hands"), "click", () => show("select"));
+    on(ui.share, "click", () => shareDesk(ui));
+    on(ui.keepForm, "submit", (e) => {
+      e.preventDefault();
+      const email = String(new FormData(ui.keepForm).get("email") || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) {
+        ui.purseFine.textContent = "That email does not look right.";
+        return;
+      }
+      G.wallet.email = email;
+      writeSave();
+      claim(ui);
+    });
     on(ui.mute, "click", () => {
       G.mute = !G.mute;
       paintMute(ui);
@@ -723,7 +811,7 @@
     sig.addEventListener("abort", () => ro.disconnect());
     on(window, "resize", () => resize(ui));
     resize(ui);
-    show("gate");
+    show(deskParam === DEMO ? "select" : "gate");
 
     let last = performance.now();
     const frame = (now) => {
@@ -731,9 +819,19 @@
       const real = Math.min(0.05, (now - last) / 1000);
       last = now;
       G.now = now / 1000;
-      if (G.screen === "play") update(real, ui);
-      else idle(real);
-      draw(ui);
+      try {
+        if (G.screen === "play") update(real, ui);
+        else idle(real);
+        draw(ui);
+      } catch (err) {
+        // One bad frame must not leave a dead desk on someone's phone.
+        if (!G.fault) console.error(err);
+        G.fault = (G.fault || 0) + 1;
+        if (G.fault > 30 && G.screen === "play") {
+          G.fault = 0;
+          show("select");
+        }
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -871,6 +969,14 @@
     bImg.alt = nameOf(G.players.b.id);
     resize(ui);
     show("play");
+    G.round = { started: Date.now(), token: "", mode: G.mode };
+    emit("round:start", { mode: G.mode, you: G.players.a.id });
+    if (creditsOn() && G.mode === "ai" && CONFIG.credits.endpoint) {
+      const mine = G.round;
+      post("/start", { device: G.wallet.device, partner: CONFIG.credits.partner }).then((r) => {
+        if (r && typeof r.token === "string") mine.token = r.token;
+      });
+    }
   }
 
   function say(text, secs) {
@@ -1809,7 +1915,179 @@
     }
     ui.endRecord.textContent = record.trim();
     G.items = [];
+    const result = {
+      mode: G.mode,
+      you: a.id,
+      score: a.score,
+      rival: b.score,
+      won: a.score > b.score,
+      authentic: a.correct,
+      fakes: a.wrong - a.charges,
+      charges: a.charges,
+      run: a.bestCombo,
+      seconds: Math.round((Date.now() - G.round.started) / 1000),
+    };
+    result.credits = settle(result);
+    G.round.result = result;
+    paintPurse(ui, result.credits, "");
+    emit("round:end", result);
     show("end");
+    if (result.credits > 0 && CONFIG.credits.endpoint && (CONFIG.account || G.wallet.email)) claim(ui);
+  }
+
+  /* ------------------------------------------------------------- credits */
+
+  function creditsOn() {
+    return CONFIG.credits.enabled !== false;
+  }
+
+  function today() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  // What a round earned, after the round cap and what is left of today's cap.
+  function settle(r) {
+    if (!creditsOn() || r.mode !== "ai") return 0;
+    const C = TUNE.credits;
+    const w = G.wallet;
+    const day = today();
+    if (w.day !== day) {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const yest = y.getFullYear() + "-" + String(y.getMonth() + 1).padStart(2, "0") + "-" + String(y.getDate()).padStart(2, "0");
+      w.streak = w.day === yest ? w.streak + 1 : 1;
+      w.day = day;
+      w.today = 0;
+    }
+    let earned = r.authentic * C.perAuthentic + r.fakes * C.perFake + r.charges * C.perCharge + (r.won ? C.win : 0);
+    earned = clamp(Math.round(earned), 0, C.roundCap);
+    earned = Math.min(earned, Math.max(0, C.dayCap - w.today));
+    w.today += earned;
+    w.held += earned;
+    writeSave();
+    return earned;
+  }
+
+  function paintPurse(ui, earned, note) {
+    const on = creditsOn() && G.mode === "ai";
+    ui.purse.hidden = !on;
+    if (!on) return;
+    const w = G.wallet;
+    const C = TUNE.credits;
+    const cc = CONFIG.credits;
+    const full = w.today >= C.dayCap;
+    let line = "<b>+" + earned + " desk credits.</b> ";
+    line += full ? "Today's " + C.dayCap + " are in. The desk pays again tomorrow." : w.today + " of today's " + C.dayCap + ".";
+    if (w.streak > 1) line += " Day " + w.streak + " running.";
+    if (w.banked > 0) line += " " + commas(w.banked) + " kept.";
+    ui.purseLine.innerHTML = line;
+    const canPost = !!cc.endpoint;
+    const known = !!(CONFIG.account || w.email);
+    ui.keepForm.hidden = !(canPost && !known && w.held > 0);
+    ui.keepLink.hidden = !(!canPost && cc.claimUrl && w.held > 0);
+    if (!ui.keepLink.hidden) {
+      const sep = cc.claimUrl.includes("?") ? "&" : "?";
+      ui.keepLink.href = cc.claimUrl + sep + "credits=" + w.held + "&device=" + encodeURIComponent(w.device) + (G.from ? "&from=" + G.from : "");
+    }
+    let fine = note;
+    if (!fine) {
+      if (!canPost && !cc.claimUrl) fine = commas(w.held) + " held on this device.";
+      else if (canPost && !known) fine = "Sends your email and credit total to " + partnerName() + ". Nothing else.";
+      else if (cc.redeemLine) fine = cc.redeemLine;
+    }
+    ui.purseFine.textContent = fine;
+  }
+
+  function partnerName() {
+    const p = String(CONFIG.credits.partner || "Vaultik");
+    return p.charAt(0).toUpperCase() + p.slice(1);
+  }
+
+  function post(path, body) {
+    const base = CONFIG.credits.endpoint.replace(/\/+$/, "");
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 7000);
+    return fetch(base + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .finally(() => clearTimeout(timer));
+  }
+
+  // Hand the held credits to the claim service. Held credits stay held until it says yes.
+  function claim(ui) {
+    const w = G.wallet;
+    const r = G.round && G.round.result;
+    if (!CONFIG.credits.endpoint || w.held <= 0 || G.claiming) return;
+    G.claiming = true;
+    const btn = ui.keepForm.querySelector("button");
+    btn.disabled = true;
+    ui.purseFine.textContent = "Keeping them…";
+    post("/claim", {
+      v: 1,
+      token: (G.round && G.round.token) || "",
+      device: w.device,
+      partner: CONFIG.credits.partner,
+      account: CONFIG.account || "",
+      email: CONFIG.account ? "" : w.email,
+      from: G.from,
+      held: w.held,
+      round: r || null,
+    }).then((res) => {
+      G.claiming = false;
+      btn.disabled = false;
+      if (!G.ui) return;
+      if (res && Number.isFinite(res.credited)) {
+        const got = clamp(Math.floor(res.credited), 0, w.held);
+        w.banked = Number.isFinite(res.balance) ? Math.max(0, Math.floor(res.balance)) : w.banked + got;
+        w.held = 0;
+        writeSave();
+        emit("claim", { credited: got, balance: w.banked });
+        // The service has the last word. What it would not verify is let go, not re-sent.
+        const where = CONFIG.account ? "Credited to your " + partnerName() + " account." : "Kept under " + w.email + ".";
+        paintPurse(ui, r ? r.credits : 0, got > 0 ? got + " credits. " + where : "This round could not be verified, so it was not kept.");
+      } else {
+        paintPurse(ui, r ? r.credits : 0, "Could not reach " + partnerName() + ". Your credits are still held here.");
+      }
+    });
+  }
+
+  function shareDesk(ui) {
+    const r = (G.round && G.round.result) || { score: 0, won: false };
+    let url = location.href.split("#")[0].split("?")[0];
+    if (!/^https?:/.test(url)) url = "";
+    if (url) url += "?desk=" + DEMO + "&from=" + G.wallet.device.slice(0, 12);
+    const text = (r.won ? "I kept the desk with " : "The desk beat me at ") + commas(r.score) + ". The Appraiser: One & Only. Your cut.";
+    emit("share", { score: r.score });
+    const done = (msg) => {
+      ui.share.textContent = msg;
+      setTimeout(() => {
+        if (G.ui) ui.share.textContent = "Send the desk";
+      }, 1800);
+    };
+    if (navigator.share && url) {
+      navigator.share({ title: "The Appraiser: One & Only", text, url }).catch(() => {});
+    } else if (navigator.clipboard && url) {
+      navigator.clipboard.writeText(text + " " + url).then(() => done("Link copied"), () => done("Copy failed"));
+    } else done("Open it from a web address to send");
+  }
+
+  function emit(name, data) {
+    const detail = Object.assign({ partner: CONFIG.credits.partner }, data);
+    try {
+      if (CONFIG.onEvent) CONFIG.onEvent(name, detail);
+      window.dispatchEvent(new CustomEvent("appraiser:" + name, { detail }));
+      if (CONFIG.embedOrigin && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "appraiser:" + name, detail }, CONFIG.embedOrigin);
+      }
+    } catch {
+      /* a host page's listener must never break the desk */
+    }
   }
 
   /* ---------------------------------------------------------------- draw */

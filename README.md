@@ -41,16 +41,29 @@ Authentic cuts inside two seconds of each other build a run: 100, 150, 200, then
 
 Other keys: Esc pauses, Enter resumes or runs it back, M mutes.
 
+## Desk credits
+
+A Versus round earns desk credits: +1 for each authentic cut, −1 for a fake, −3 for a charge, +5 for beating the other magpie. At most 50 a round and 150 a day. Two at the desk earns none.
+
+Out of the box nothing leaves the device: credits are counted and held in `localStorage`, and the results screen says so. To turn them into leads or account balance, deploy the claim service in `server/` and set `credits.endpoint` in `config.js`. Then the results screen asks for an email once (with a one-line consent), or, when a host app mounts the game with an `account` token, credits each round to that account with no form. `server/README.md` has the contract, the anti-forgery rules, and what must be settled before a credit is promised any value.
+
+"Send the desk" shares a link that carries the desk code and a referral tag (`?desk=appvlt123&from=…`), so a shared link opens straight on the hand select and the claim service can see who sent whom.
+
+A host page can listen for `appraiser:round:start`, `appraiser:round:end`, `appraiser:claim` and `appraiser:share` on `window`, or pass `onEvent` to `mount`.
+
 ## Takeover
 
 | File | Role |
 | --- | --- |
-| `index.html` | Entry. Loads `game.js`. |
+| `index.html` | Entry. Loads `config.js`, then `game.js`. |
+| `config.js` | Host settings: credits endpoint, partner, embed origin. Safe to leave empty. |
 | `game.js` | Loop, deal, scoring, the other magpie, sound, both modes. |
 | `assets/` | Portraits and pieces. Listed in `ASSETS.md`. |
+| `manifest.webmanifest` | Lets a phone add the desk to its home screen, full screen, landscape. |
+| `server/` | Optional claim service for desk credits. Not needed to play. Not deployed. |
 
 Every number that shapes a round (length, run window, deal weights, spacing, the other magpie's read time and error rates) is in `TUNE` at the top of `game.js`.
 
-Best score, mute, shake, and the chosen bird live in `localStorage` under `vaultik.appraiser.v1`. Reduced motion in the OS turns off shake and hit-stop.
+Best score, mute, shake, the chosen bird, and held credits live in `localStorage` under `vaultik.appraiser.v1`. Reduced motion in the OS turns off shake and hit-stop.
 
 Curtain line, do not change unless the film does: "Together, they became the Appraiser."
